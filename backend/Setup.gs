@@ -5,7 +5,8 @@ function setupEHS(){
     {Key:'SYSTEM_VERSION',Value:CONFIG.VERSION,Description:'Phiên bản ứng dụng'},
     {Key:'SCOPE_MODE',Value:'MULTI',Description:'Một công ty, nhiều nhà máy và bộ phận'},
     {Key:'RETENTION_YEARS',Value:'10',Description:'Thời hạn lưu trữ tối thiểu; không tự xóa dữ liệu'},
-    {Key:'DEPLOYMENT_MODE',Value:'HYBRID',Description:'GitHub Pages + Google Apps Script'}
+    {Key:'DEPLOYMENT_MODE',Value:'HYBRID',Description:'GitHub Pages + Google Apps Script'},
+    {Key:'WORKING_HOURS_POLICY',Value:'ACTUAL_APPROVED_ONLY',Description:'Chỉ tính giờ công thực tế đã duyệt; không ước tính giờ kế hoạch'}
   ];
   defaults.forEach(x=>{if(!settings.some(y=>String(y.Key)===x.Key))Utils.appendObject(CONFIG.SHEETS.SETTING,Object.assign(x,{UpdatedDate:new Date()}));});
   const users=Utils.getSheetData(CONFIG.SHEETS.USER);

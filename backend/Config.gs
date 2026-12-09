@@ -45,6 +45,6 @@ const CONFIG = {
     PPE:['PPEID','EmpID','FullName','Plant','Department','PPEType','Size','IssueDate','ExpiryDate','Quantity','Condition','Status','IssuedBy','CreatedDate','UpdatedDate'],
     RISK_ASSESSMENT:['RiskID','AssessmentDate','Plant','Department','Area','Activity','Hazard','Consequence','Likelihood','Severity','RiskScore','ControlMeasures','ResidualRisk','Owner','ReviewDate','Status','CreatedBy','CreatedDate','UpdatedBy','UpdatedDate'],
     SYSTEM_BACKUP:['BackupID','BackupDate','SpreadsheetId','DriveFileId','DriveUrl','Status','VerifiedBy','VerifiedDate','Notes'],
-    WORKING_HOURS:['HoursID','Year','Period','Plant','Department','Hours','Source','ApprovedBy','ApprovedDate','CreatedDate']
+    WORKING_HOURS:['HoursID','Year','Period','Plant','Department','Hours','Source','ApprovedBy','ApprovedDate','Status','Notes','CreatedDate','UpdatedDate']
   }
 };

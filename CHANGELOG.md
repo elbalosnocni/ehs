@@ -14,15 +14,9 @@
 - Thêm EHS Public Dashboard riêng cho toàn công ty, lọc theo năm, chỉ hiển thị dữ liệu tổng hợp không định danh.
 - Bổ sung API chỉ đọc `getPublicDashboard`; không trả bản ghi chi tiết.
 
-## 3.1.1
-- Mở rộng tab Hướng dẫn sử dụng với sơ đồ quyết định "Chọn đúng tab trong 30 giây".
-- Bổ sung ví dụ phân biệt Incident, Near Miss, Unsafe Act, Unsafe Condition, Inspection và Risk Assessment.
-- Làm rõ Investigation và CAPA là các bước xử lý tiếp theo, không phải tab khai báo nguy cơ ban đầu; Training và PPE dùng cho nghiệp vụ đào tạo/cấp phát.
-- Bổ sung bảng tra nhanh tình huống → tab khai báo.
-
-## 3.2.0 – Dashboard KPI & bộ lọc
-- Bộ lọc năm/nhà máy/bộ phận chạy phía backend, tôn trọng scope tài khoản.
-- Chuẩn hóa parser ngày Date, ISO, dd/MM/yyyy và serial date.
-- CAPA/Investigation lọc theo kỳ và Incident liên kết.
-- Cảnh báo thiếu giờ công; không hiển thị null khó hiểu.
-- Recordable dùng cờ điều trị/nghỉ việc, LostDays và Classification; cần EHS xác nhận quy tắc chính thức.
+## 3.2.0
+- Sửa lọc và tổng hợp WORKING_HOURS theo năm/nhà máy/bộ phận; không dùng giờ công tổng công ty cho phạm vi con.
+- Thêm màn hình nhập/duyệt giờ công thực tế, chặn bản ghi trùng.
+- Hỗ trợ kỳ tháng và ANNUAL; kỳ tháng ưu tiên, KPI lọc cùng kỳ giờ công; cảnh báo dữ liệu lũy kế chưa đủ 12 tháng.
+- FR/TRIR/SR trả null khi thiếu giờ công hợp lệ; phân biệt LT cases, recordable và lost days.
+- Thêm bộ lọc năm/nhà máy/bộ phận trên Dashboard.

@@ -1,50 +1,138 @@
-function ehsParseDate_(v){
-  if(v instanceof Date&&!isNaN(v.getTime()))return v;
-  if(v===null||v===undefined||v==='')return null;
-  if(typeof v==='number'&&v>20000&&v<80000)return new Date(Date.UTC(1899,11,30)+v*86400000);
-  const s=String(v).trim();if(!s)return null;let m=s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})(?:\s+.*)?$/);
-  if(m){let y=+m[3];if(y<100)y+=y>=70?1900:2000;const d=new Date(y,+m[2]-1,+m[1]);return d.getFullYear()===y&&d.getMonth()===+m[2]-1&&d.getDate()===+m[1]?d:null;}
-  m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T\s].*)?$/);if(m){const d=new Date(+m[1],+m[2]-1,+m[3]);return d.getFullYear()===+m[1]&&d.getMonth()===+m[2]-1&&d.getDate()===+m[3]?d:null;}
-  const d=new Date(s);return isNaN(d.getTime())?null:d;
-}
-function ehsYear_(v){const d=ehsParseDate_(v);return d?d.getFullYear():null;}
-function ehsIsRecordable_(a){
- const c=String(a.Classification||'').toLowerCase(),t=String(a.IncidentType||'').toLowerCase(),m=String(a.MedicalRequired||'').toLowerCase(),l=String(a.LostTime||'').toLowerCase();
- if(/near[\s_-]*miss|suýt/.test(c+' '+t))return false;
- if(['true','yes','1','có'].includes(m)||['true','yes','1','có'].includes(l)||Number(a.LostDays||0)>0)return true;
- return /medical treatment|recordable|lost time|fatal|điều trị y tế|nghỉ việc|tử vong|chết người/.test(c);
-}
-const Dashboard={
- getStats:function(payload){
-  payload=payload||{};const s=Utils.requireAuth(payload.token),year=Number(payload.year||new Date().getFullYear()),plant=String(payload.plant||'').trim(),department=String(payload.department||'').trim();
-  const allAcc=Utils.scopeRows(Utils.getSheetData(CONFIG.SHEETS.ACCIDENT),s,{});
-  const inScope=rows=>Utils.scopeRows(rows,s,{plant:plant,department:department});
-  const accidents=inScope(allAcc).filter(a=>ehsYear_(a.IncidentDate)===year),ids=new Set(accidents.map(a=>String(a.AccidentID)));
-  const employees=inScope(Utils.getSheetData(CONFIG.SHEETS.EMPLOYEE)).filter(e=>String(e.Status||'Active').toLowerCase()!=='inactive');
-  const byId={};allAcc.forEach(a=>byId[String(a.AccidentID)]=a);
-  const scopedRelated=row=>{const a=byId[String(row.AccidentID||'')],o=a||row;return (!s.plant||String(o.Plant||'')===String(s.plant))&&(!s.department||String(o.Department||'')===String(s.department))&&(!plant||String(o.Plant||'')===plant)&&(!department||String(o.Department||'')===department);};
-  const capa=Utils.getSheetData(CONFIG.SHEETS.CAPA).filter(c=>scopedRelated(c)&&((byId[String(c.AccidentID||'')]&&ehsYear_(byId[String(c.AccidentID)].IncidentDate)===year)||ehsYear_(c.CreatedDate)===year));
-  const inv=Utils.getSheetData(CONFIG.SHEETS.INVESTIGATION).filter(i=>scopedRelated(i)&&((byId[String(i.AccidentID||'')]&&ids.has(String(i.AccidentID)))||ehsYear_(i.InvestigationDate)===year));
-  const lost={};accidents.forEach(a=>lost[String(a.AccidentID)]=Math.max(0,Number(a.LostDays||0)));
-  Utils.getSheetData(CONFIG.SHEETS.BHXH).filter(x=>ids.has(String(x.AccidentID||''))&&ehsYear_(x.StartDate||x.CreatedDate)===year).forEach(x=>{const id=String(x.AccidentID);lost[id]=Math.max(lost[id]||0,Math.max(0,Number(x.TotalDaysOff||0)));});
-  const lostDays=Object.values(lost).reduce((a,b)=>a+b,0),settings=Utils.getSheetData(CONFIG.SHEETS.SETTING),setting=settings.find(x=>String(x.Key)==='WORKING_HOURS_'+year);
-  const hoursRows=inScope(Utils.getSheetData(CONFIG.SHEETS.WORKING_HOURS)).filter(x=>Number(x.Year)===year),hours=hoursRows.length?hoursRows.reduce((n,x)=>n+Number(x.Hours||0),0):(setting?Number(setting.Value||0):0);
-  const recordable=accidents.filter(ehsIsRecordable_).length,monthly=Array(12).fill(0),dept={},cause={},severity={};
-  accidents.forEach(a=>{const d=ehsParseDate_(a.IncidentDate);if(d)monthly[d.getMonth()]++;const k=a.Department||'Chưa phân loại';dept[k]=(dept[k]||0)+1;const c=a.ImmediateCause||a.InjuryFactor||'Chưa phân loại';cause[c]=(cause[c]||0)+1;const v=a.Severity||'Chưa phân loại';severity[v]=(severity[v]||0)+1;});
-  const closed=c=>/đã đóng|closed|verified|hoàn tất|completed/i.test(String(c.Status||''));
-  const overdue=capa.filter(c=>c.DueDate&&!closed(c)&&ehsParseDate_(c.DueDate)&&ehsParseDate_(c.DueDate).getTime()<Date.now()).length;
-  const years=[...new Set(allAcc.map(a=>ehsYear_(a.IncidentDate)).filter(Boolean))].sort((a,b)=>b-a);if(!years.includes(year))years.unshift(year);
-  const plants=[...new Set(allAcc.map(a=>String(a.Plant||'').trim()).filter(Boolean))].sort();
-  const departments=[...new Set(allAcc.filter(a=>!plant||String(a.Plant||'')===plant).map(a=>String(a.Department||'').trim()).filter(Boolean))].sort();
-  return Utils.ok({year,filters:{plant,department},filterOptions:{years,plants,departments},kpi:{employee:employees.length,accident:accidents.length,recordable,lostDays,workingHours:hours,workingHoursSource:hoursRows.length?'WORKING_HOURS':(setting?'SETTING':'NOT_CONFIGURED'),FR:hours?(accidents.length*1000000/hours).toFixed(2):null,TRIR:hours?(recordable*200000/hours).toFixed(2):null,SR:hours?(lostDays*1000000/hours).toFixed(2):null,openCapa:capa.filter(c=>!closed(c)).length,overdueCapa:overdue,openInvestigation:inv.filter(i=>!/đã phê duyệt|approved|closed|hoàn tất/i.test(String(i.Status||''))).length},charts:{monthly,department:this.map(dept),cause:this.map(cause),severity:this.map(severity)}});
- },
- map:function(o){return{labels:Object.keys(o),data:Object.values(o)};},
- getPublicStats:function(payload){
-  payload=payload||{};const year=Math.max(2000,Math.min(2100,Number(payload.year||new Date().getFullYear())));
-  const count=(sheet,fields)=>Utils.getSheetData(sheet).filter(r=>fields.some(k=>ehsYear_(r[k])===year));
-  const incidents=count(CONFIG.SHEETS.ACCIDENT,['IncidentDate']),near=count(CONFIG.SHEETS.NEAR_MISS,['EventDate']),ua=count(CONFIG.SHEETS.UNSAFE_ACT,['EventDate']),uc=count(CONFIG.SHEETS.UNSAFE_CONDITION,['EventDate']),ins=count(CONFIG.SHEETS.INSPECTION,['InspectionDate']),tr=count(CONFIG.SHEETS.TRAINING,['TrainingDate']),risk=count(CONFIG.SHEETS.RISK_ASSESSMENT,['AssessmentDate']);
-  const capa=Utils.getSheetData(CONFIG.SHEETS.CAPA).filter(x=>['CompletedDate','CreatedDate','DueDate'].some(k=>ehsYear_(x[k])===year)),closed=capa.filter(x=>/đã đóng|closed|verified|hoàn tất|completed/i.test(String(x.Status||''))).length;
-  const hours=Utils.getSheetData(CONFIG.SHEETS.WORKING_HOURS).filter(x=>Number(x.Year)===year).reduce((n,x)=>n+Number(x.Hours||0),0),monthly=Array(12).fill(0);incidents.forEach(x=>{const d=ehsParseDate_(x.IncidentDate);if(d)monthly[d.getMonth()]++;});
-  return Utils.ok({year,public:true,kpi:{incident:incidents.length,nearMiss:near.length,unsafeAct:ua.length,unsafeCondition:uc.length,capaClosed:closed,capaTotal:capa.length,inspection:ins.length,training:tr.length,riskAssessment:risk.length,trainingAttendees:tr.reduce((n,x)=>n+Number(x.AttendeeCount||0),0),workingHours:hours},charts:{monthly}});
- }
+const Dashboard = {
+  getStats:function(payload){
+    payload=payload||{};
+    const s=Utils.requireAuth(payload.token);
+    const year=Number(payload.year||new Date().getFullYear());
+    if(!Number.isInteger(year)||year<2000||year>2100) throw new Error('Năm báo cáo không hợp lệ.');
+    const plant=String(payload.plant||s.plant||'').trim();
+    const department=String(payload.department||s.department||'').trim();
+    if(s.plant&&plant!==String(s.plant)) throw new Error('FORBIDDEN');
+    if(s.department&&department!==String(s.department)) throw new Error('FORBIDDEN');
+
+    const allAccidents=Utils.getSheetData(CONFIG.SHEETS.ACCIDENT);
+    let accidents=Utils.scopeRows(allAccidents,s,{plant:plant,department:department}).filter(a=>{
+      const d=new Date(a.IncidentDate);return !isNaN(d)&&d.getFullYear()===year;
+    });
+    const employeeRows=Utils.scopeRows(Utils.getSheetData(CONFIG.SHEETS.EMPLOYEE),s,{});
+    const employees=Utils.scopeRows(employeeRows,s,{plant:plant,department:department}).filter(e=>String(e.Status||'Active').toLowerCase()!=='inactive');
+    const allCapa=Utils.getSheetData(CONFIG.SHEETS.CAPA);
+    const accidentById={}; allAccidents.forEach(a=>accidentById[String(a.AccidentID)]=a);
+    const capa=allCapa.filter(c=>{
+      const a=accidentById[String(c.AccidentID)]||c;
+      return (!plant||String(a.Plant||c.Plant||'')===plant)&&(!department||String(a.Department||c.Department||'')===department)
+        &&(!s.plant||String(a.Plant||c.Plant||'')===String(s.plant))
+        &&(!s.department||String(a.Department||c.Department||'')===String(s.department));
+    });
+    const allInv=Utils.getSheetData(CONFIG.SHEETS.INVESTIGATION);
+    const hoursInfo=this.getWorkingHours(year,plant,department,s);
+    if(hoursInfo.months&&hoursInfo.months.length){
+      const covered=new Set(hoursInfo.months);
+      accidents=accidents.filter(a=>{const d=new Date(a.IncidentDate);return !isNaN(d)&&covered.has(d.getMonth()+1);});
+    }
+    const incidentIds=new Set(accidents.map(a=>String(a.AccidentID)));
+    const inv=allInv.filter(i=>incidentIds.has(String(i.AccidentID)));
+    const daysByIncident={};
+    accidents.forEach(a=>daysByIncident[String(a.AccidentID)]=Math.max(0,Number(a.LostDays||0)));
+    Utils.scopeRows(Utils.getSheetData(CONFIG.SHEETS.BHXH),s,{plant:plant,department:department})
+      .filter(x=>{const d=new Date(x.StartDate||x.CreatedDate);return !isNaN(d)&&d.getFullYear()===year;})
+      .forEach(x=>{const id=String(x.AccidentID||'');if(id&&incidentIds.has(id))daysByIncident[id]=Math.max(daysByIncident[id]||0,Number(x.TotalDaysOff||0));});
+    const lostDays=Object.values(daysByIncident).reduce((a,b)=>a+b,0);
+
+    const recordable=accidents.filter(x=>this.isRecordable(x)).length;
+    const lostTimeCases=accidents.filter(x=>this.isLostTime(x)).length;
+    const hours=hoursInfo.hours;
+    const monthly=Array(12).fill(0),dept={},cause={},severity={};
+    accidents.forEach(a=>{const d=new Date(a.IncidentDate);if(!isNaN(d))monthly[d.getMonth()]++;const k=a.Department||'Khác';dept[k]=(dept[k]||0)+1;const c=a.ImmediateCause||a.InjuryFactor||'Chưa phân loại';cause[c]=(cause[c]||0)+1;const sv=a.Severity||'Chưa phân loại';severity[sv]=(severity[sv]||0)+1;});
+    const overdue=capa.filter(c=>c.DueDate&&String(c.Status)!=='Đã đóng'&&new Date(c.DueDate)<new Date()).length;
+    const fmtRate=(n,m)=>hours>0?(n*m/hours).toFixed(2):null;
+    const hourMaster=Utils.scopeRows(Utils.getSheetData(CONFIG.SHEETS.WORKING_HOURS),s,{});
+    const plants=[...new Set([...Utils.scopeRows(allAccidents,s,{}),...employeeRows,...hourMaster].map(x=>String(x.Plant||'').trim()).filter(Boolean))].sort();
+    const departments=[...new Set([...Utils.scopeRows(allAccidents,s,{plant:plant}),...Utils.scopeRows(employeeRows,s,{plant:plant}),...Utils.scopeRows(hourMaster,s,{plant:plant})].map(x=>String(x.Department||'').trim()).filter(Boolean))].sort();
+    return Utils.ok({year:year,filters:{plant:plant,department:department,plants:plants,departments:departments},
+      kpi:{employee:employees.length,accident:accidents.length,recordable:recordable,lostTimeCases:lostTimeCases,lostDays:lostDays,
+        workingHours:hours>0?hours:null,workingHoursSource:hoursInfo.source,workingHoursStatus:hoursInfo.status,
+        workingHoursMessage:hoursInfo.message,workingHoursRows:hoursInfo.rows,workingHoursPending:hoursInfo.pending,workingHoursMonths:hoursInfo.months||[],
+        FR:fmtRate(lostTimeCases,1000000),TRIR:fmtRate(recordable,200000),SR:fmtRate(lostDays,1000000),
+        openCapa:capa.filter(c=>String(c.Status)!=='Đã đóng').length,overdueCapa:overdue,
+        openInvestigation:inv.filter(i=>String(i.Status)!=='Đã phê duyệt').length},
+      charts:{monthly:monthly,department:this.map(dept),cause:this.map(cause),severity:this.map(severity)}});
+  },
+  getWorkingHours:function(year,plant,department,user){
+    let rows=Utils.getSheetData(CONFIG.SHEETS.WORKING_HOURS).filter(x=>Number(x.Year)===year);
+    rows=Utils.scopeRows(rows,user,{plant:plant,department:department});
+    const approved=rows.filter(x=>!x.Status||/approved|đã duyệt|duyet/i.test(String(x.Status)));
+    const pending=rows.length-approved.length;
+    let chosen=[],scopeLabel='';
+    if(department){
+      chosen=approved.filter(x=>String(x.Department||'').trim()===department&&(!plant||String(x.Plant||'').trim()===plant));
+      scopeLabel='BỘ PHẬN';
+    }else if(plant){
+      chosen=approved.filter(x=>String(x.Plant||'').trim()===plant&&!String(x.Department||'').trim());
+      if(!chosen.length) chosen=approved.filter(x=>String(x.Plant||'').trim()===plant&&String(x.Department||'').trim());
+      scopeLabel='NHÀ MÁY';
+    }else{
+      chosen=approved.filter(x=>!String(x.Plant||'').trim()&&!String(x.Department||'').trim());
+      if(!chosen.length) chosen=approved.filter(x=>String(x.Plant||'').trim()&&!String(x.Department||'').trim());
+      if(!chosen.length) chosen=approved.filter(x=>String(x.Department||'').trim());
+      scopeLabel='TOÀN CÔNG TY';
+    }
+    // Nếu có dữ liệu tháng, chỉ cộng các kỳ tháng; không cộng trùng dòng tổng năm.
+    const monthly=chosen.filter(x=>this.isMonthlyPeriod(x.Period));
+    if(monthly.length) chosen=monthly;
+    else chosen=chosen.filter(x=>!this.isMonthlyPeriod(x.Period));
+    let total=0,valid=0,invalid=0;
+    chosen.forEach(x=>{const h=Number(x.Hours);if(Number.isFinite(h)&&h>0){total+=h;valid++;}else invalid++;});
+    const hasData=valid>0;
+    const months=[...new Set(monthly.filter(x=>Number(x.Hours)>0).map(x=>this.periodMonth(x.Period)).filter(Boolean))].sort((a,b)=>a-b);
+    const partial=monthly.length>0&&months.length<12;
+    let setting=null;
+    if(!hasData&&!plant&&!department){
+      setting=Utils.getSheetData(CONFIG.SHEETS.SETTING).find(x=>String(x.Key)==='WORKING_HOURS_'+year);
+      const n=setting?Number(setting.Value):0;
+      if(Number.isFinite(n)&&n>0){total=n;valid=1;}
+    }
+    const status=hasData?(partial?'PARTIAL':'READY'):(setting&&valid?'LEGACY_SETTING':'MISSING');
+    const message=hasData?(partial?'Đã nạp giờ công theo các tháng '+months.map(m=>String(m).padStart(2,'0')).join(', ')+'. KPI chỉ so sánh tai nạn trong các tháng đã có giờ công.':'Đã nạp đủ dữ liệu giờ công thực tế theo '+scopeLabel+'.'):
+      (status==='LEGACY_SETTING'?'Đang dùng tổng giờ công năm cũ trong SETTING; nên chuyển sang WORKING_HOURS để quản lý theo nhà máy/bộ phận.':
+      'Chưa có giờ công thực tế đã duyệt cho phạm vi '+(department?'bộ phận '+department:plant?'nhà máy '+plant:'toàn công ty')+'. Hãy nhập WORKING_HOURS theo năm/kỳ/nhà máy/bộ phận.');
+    return {hours:total,source:hasData?'WORKING_HOURS':(status==='LEGACY_SETTING'?'SETTING':'NOT_CONFIGURED'),status:status,
+      message:message,rows:valid,pending:pending,invalid:invalid,months:months};
+  },
+  periodMonth:function(p){
+    const v=String(p||'').trim().toUpperCase();
+    let m=v.match(/^(0?[1-9]|1[0-2])$/)||v.match(/^20\d{2}[-/](0?[1-9]|1[0-2])$/)||v.match(/^T(0?[1-9]|1[0-2])$/)||v.match(/^THÁNG\s*(0?[1-9]|1[0-2])$/);
+    return m?Number(m[1]):0;
+  },
+  isMonthlyPeriod:function(p){
+    const v=String(p||'').trim().toUpperCase();
+    if(!v||/^(YEAR|ANNUAL|TOTAL|ALL|CẢ NĂM|CA NAM)$/.test(v))return false;
+    return /^(0?[1-9]|1[0-2])$/.test(v)||/^20\d{2}[-/](0?[1-9]|1[0-2])$/.test(v)||/^T(0?[1-9]|1[0-2])$/.test(v)||/^THÁNG\s*(0?[1-9]|1[0-2])$/.test(v);
+  },
+  isRecordable:function(x){
+    const c=String(x.Classification||'').toLowerCase();
+    return /medical treatment|lost time|fatal|điều trị y tế|nghỉ việc|tử vong/.test(c)||
+      /^(true|yes|1|có)$/i.test(String(x.MedicalRequired||''))||
+      /^(true|yes|1|có)$/i.test(String(x.LostTime||''))||Number(x.LostDays||0)>0;
+  },
+  isLostTime:function(x){
+    const c=String(x.Classification||'').toLowerCase();
+    return /lost time|fatal|nghỉ việc|tử vong/.test(c)||
+      /^(true|yes|1|có)$/i.test(String(x.LostTime||''))||Number(x.LostDays||0)>0;
+  },
+  map:function(o){return {labels:Object.keys(o),data:Object.values(o)};},
+  getPublicStats:function(payload){
+    const year=Math.max(2000,Math.min(2100,Number(payload.year||new Date().getFullYear())));
+    const countYear=(sheet,dateFields)=>Utils.getSheetData(sheet).filter(r=>{const raw=dateFields.map(k=>r[k]).find(Boolean);const d=raw?new Date(raw):null;return d&&!isNaN(d)&&d.getFullYear()===year;});
+    const incidents=countYear(CONFIG.SHEETS.ACCIDENT,['IncidentDate']);
+    const near=countYear(CONFIG.SHEETS.NEAR_MISS,['EventDate']);
+    const unsafeAct=countYear(CONFIG.SHEETS.UNSAFE_ACT,['EventDate']);
+    const unsafeCondition=countYear(CONFIG.SHEETS.UNSAFE_CONDITION,['EventDate']);
+    const inspections=countYear(CONFIG.SHEETS.INSPECTION,['InspectionDate']);
+    const trainings=countYear(CONFIG.SHEETS.TRAINING,['TrainingDate']);
+    const risks=countYear(CONFIG.SHEETS.RISK_ASSESSMENT,['AssessmentDate']);
+    const capa=Utils.getSheetData(CONFIG.SHEETS.CAPA).filter(x=>{const raw=x.CompletedDate||x.CreatedDate||x.DueDate;const d=raw?new Date(raw):null;return d&&!isNaN(d)&&d.getFullYear()===year;});
+    const closed=capa.filter(x=>/đã đóng|closed|verified/i.test(String(x.Status||''))).length;
+    const monthly=Array(12).fill(0);incidents.forEach(x=>{const d=new Date(x.IncidentDate);if(!isNaN(d))monthly[d.getMonth()]++;});
+    return Utils.ok({year:year,public:true,kpi:{incident:incidents.length,nearMiss:near.length,unsafeAct:unsafeAct.length,unsafeCondition:unsafeCondition.length,capaClosed:closed,capaTotal:capa.length,inspection:inspections.length,training:trainings.length,riskAssessment:risks.length,trainingAttendees:trainings.reduce((n,x)=>n+Number(x.AttendeeCount||0),0)},charts:{monthly:monthly}});
+  }
 };

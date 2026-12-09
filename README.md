@@ -57,21 +57,21 @@ Các module nghiệp vụ mới có CRUD cơ bản, audit, soft archive và phâ
 - Dashboard công khai là công khai theo URL GitHub Pages. Chỉ đưa URL này lên mạng nội bộ/trang công ty sau khi bộ phận EHS và IT duyệt chính sách công bố. Nếu không muốn công khai Internet, giới hạn quyền truy cập ở lớp hosting/proxy hoặc không chia sẻ URL; GitHub Pages public repository không phải cơ chế xác thực.
 - API `getPublicDashboard` được thiết kế chỉ đọc và tổng hợp. Trước vận hành, rà soát các chỉ số tổng hợp có thể nhạy cảm theo quy định công ty và kiểm tra CORS/deployment thực tế.
 
-## 9. Hướng dẫn chọn tab khai báo (3.1.1)
-Dùng nguyên tắc phân loại nhanh trong tab **Hướng dẫn sử dụng**:
-- Đã có thương tích/thiệt hại hoặc sự cố đã xảy ra → **Incident**.
-- Suýt gây hậu quả nhưng chưa có thương tích/thiệt hại → **Near Miss**.
-- Nguy cơ xuất phát từ hành vi/cách làm của con người → **Unsafe Act**.
-- Nguy cơ xuất phát từ tình trạng thiết bị, nơi làm việc hoặc môi trường → **Unsafe Condition**.
-- Đang thực hiện đợt kiểm tra có kế hoạch/checklist → **Inspection**.
-- Cần nhận diện mối nguy và chấm/đánh giá rủi ro của hoạt động → **Risk Assessment**.
-- Ghi nhận một khóa/buổi đào tạo → **Training**; ghi cấp phát/đổi/theo dõi bảo hộ → **PPE**.
-- Cần phân tích nguyên nhân của Incident đã ghi nhận → **Investigation**; giao và theo dõi hành động khắc phục/phòng ngừa → **CAPA** (trong khu vực Điều tra & CAPA).
 
-Đây là hướng dẫn thao tác để chọn đúng chức năng phần mềm. Trường hợp nghiêm trọng hoặc chưa rõ phân loại, ưu tiên bảo đảm an toàn, báo quản lý/EHS ngay và để EHS quyết định phân loại theo quy trình nội bộ. Không trì hoãn thông báo khẩn cấp để chờ khai báo trên hệ thống.
+## 9. EHS Manager 3.2 – Giờ công thực tế và KPI có kiểm soát
+- `WORKING_HOURS` bổ sung `Status`, `Notes`, `UpdatedDate`; `setupEHS()` sẽ thêm cột còn thiếu mà không xóa dữ liệu cũ.
+- Menu **Giờ công thực tế** (Administrator) cho phép nhập/cập nhật giờ công theo Năm + Kỳ (`01`–`12` hoặc `ANNUAL`) + Nhà máy + Bộ phận. Dòng trùng cùng khóa bị chặn.
+- Chỉ dòng `APPROVED` (hoặc dữ liệu cũ chưa có cột Status) mới được tính. Dòng `DRAFT` được hiển thị là chờ duyệt, không đưa vào mẫu số.
+- Khi có dữ liệu theo tháng, hệ thống ưu tiên cộng các tháng và không cộng thêm dòng `ANNUAL`; các tháng có giờ công được dùng để lọc cùng kỳ tai nạn, tránh chia số vụ cả năm cho giờ công một vài tháng.
+- Nếu dữ liệu tháng chưa đủ 12 tháng, Dashboard hiển thị trạng thái `PARTIAL` và thông báo rõ các tháng đã có; KPI là số liệu lũy kế theo các tháng có giờ công, không phải kết quả đủ năm.
+- Lọc Dashboard theo năm/nhà máy/bộ phận. Không dùng tổng công ty để tính KPI của riêng một nhà máy/bộ phận.
+- Công thức quản trị đang dùng: FR = số vụ mất thời gian lao động × 1.000.000 / giờ công; TRIR = số vụ recordable × 200.000 / giờ công; SR = ngày công mất × 1.000.000 / giờ công. Cần thống nhất định nghĩa nội bộ và đối chiếu yêu cầu khách hàng/chuẩn ngành trước khi phát hành.
+- FR/TRIR/SR là KPI quản trị; không thay thế các chỉ tiêu, trường thông tin và biểu mẫu báo cáo bắt buộc theo văn bản pháp luật. Báo cáo ATVSLĐ định kỳ cần đối chiếu Phụ lục II Thông tư 07/2016/TT-BLĐTBXH và hướng dẫn địa phương đang áp dụng.
+- `SETTING.WORKING_HOURS_<YEAR>` chỉ còn hỗ trợ tương thích cho phạm vi toàn công ty; không dùng khi lọc nhà máy hoặc bộ phận.
 
-## 10. Dashboard 3.2.0
-- Bộ lọc năm, nhà máy, bộ phận; áp dụng ở backend và tôn trọng phạm vi tài khoản.
-- FR/TRIR/SR hiện “Chưa cấu hình” nếu thiếu giờ công; không tự ước tính giờ công.
-- Recordable tạm tính từ MedicalRequired, LostTime, LostDays và Classification; cần EHS phê duyệt quy tắc trước nghiệm thu.
-- Sau cập nhật cần deploy phiên bản Apps Script mới và publish lại GitHub Pages.
+
+## 10. Đối chiếu biểu mẫu pháp lý (cần hoàn thiện riêng)
+- Báo cáo công tác ATVSLĐ của doanh nghiệp theo Phụ lục II Thông tư 07/2016/TT-BLĐTBXH: hệ thống 3.2 hiện mới cung cấp dữ liệu sự cố/KPI và giờ công; chưa tự kết xuất đầy đủ tất cả chỉ tiêu, phần thông tin chung và biểu mẫu hành chính của Phụ lục II.
+- Thông tư 58/2026/TT-BYT ban hành ngày 30/11/2026, hiệu lực từ 15/01/2027: bổ sung yêu cầu quản lý vệ sinh lao động, sức khỏe người lao động và báo cáo theo Mẫu 01 Phụ lục VII trước ngày 15/01 năm sau. Phiên bản 3.2 chưa có module xuất Mẫu 01 này; cần bổ sung dữ liệu khám sức khỏe, bệnh nghề nghiệp, yếu tố có hại/quan trắc, sơ cứu cấp cứu và sổ theo dõi theo phụ lục tương ứng trước khi tuyên bố đáp ứng đầy đủ.
+- Không xem FR/TRIR/SR là trường thay thế biểu mẫu nhà nước. Các định nghĩa và hệ số nêu ở mục 9 là KPI quản trị cần được doanh nghiệp phê duyệt và đối chiếu yêu cầu của khách hàng/chuẩn áp dụng.
+- Trước khi nộp báo cáo chính thức: đối chiếu số liệu với hồ sơ điều tra TNLĐ, danh sách lao động, hồ sơ y tế/BHXH, bảng công đã chốt và biểu mẫu/hướng dẫn của cơ quan tiếp nhận tại địa phương.
