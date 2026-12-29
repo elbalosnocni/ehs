@@ -1,4 +1,4 @@
-# EHS Manager 3.0 — Hybrid
+# EHS Manager 3.3 — Hybrid (xem UPGRADE_NOTES_3.3.md)
 
 Hệ thống quản lý EHS đa nhà máy/bộ phận, dữ liệu Google Sheets, frontend GitHub Pages, backend Google Apps Script. Chính sách lưu trữ cấu hình 10 năm; không có job tự xóa dữ liệu.
 
